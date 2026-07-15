@@ -1,0 +1,13 @@
+feature,mean_abs_shap
+ffmc,0.036763534
+wind_speed,0.045074888
+doy_cos,0.05070392
+elevation,0.05175131
+soil_moisture,0.059051663
+minimum_humidity,0.06807974
+precipitation_7d,0.075095154
+vpd,0.08112958
+wind_gust,0.08114429
+dc,0.09136106
+relative_humidity,0.10894806
+fwi,0.22442995

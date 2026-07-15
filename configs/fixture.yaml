@@ -1,0 +1,34 @@
+fixture: true
+data:
+  prepared_path: data/fixtures/global_fixture.csv
+features:
+  - temperature
+  - relative_humidity
+  - minimum_humidity
+  - wind_speed
+  - wind_gust
+  - precipitation_24h
+  - precipitation_7d
+  - vpd
+  - soil_moisture
+  - snow_depth
+  - ffmc
+  - dmc
+  - dc
+  - isi
+  - bui
+  - fwi
+  - elevation
+  - slope
+  - latitude
+  - doy_sin
+  - doy_cos
+  - forecast_lead
+  - vegetation_fraction
+xgboost:
+  n_estimators: 160
+  max_depth: 4
+  learning_rate: 0.08
+  early_stopping_rounds: 20
+output:
+  run_dir: runs/fixture-v1

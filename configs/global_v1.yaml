@@ -1,0 +1,64 @@
+fixture: false
+data:
+  prepared_path: data/prepared/global_v1.parquet
+  target: next_local_day_viirs_detection
+  years: [2013, 2025]
+  h3_resolution: 5
+  vegetation_fraction_minimum: 0.30
+  natural_igbp_classes: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+  negative_sampling: stratified_inverse_probability_weighted
+sources:
+  firms_archive: standard_science_archive
+  firms_sensor: VIIRS_SNPP_NRT_excluded_from_training
+  era5_land: required
+  cems_geff: required
+  modis_mcd12q1: required
+  nasadem: required
+splits:
+  train: [2013, 2021]
+  validation: 2022
+  calibration: 2023
+  temporal_test: [2024, 2025]
+  spatial_holdout_parent_resolution: 3
+  spatial_holdout_fraction: 0.10
+features:
+  - temperature
+  - relative_humidity
+  - minimum_humidity
+  - wind_speed
+  - wind_gust
+  - precipitation_24h
+  - precipitation_7d
+  - vpd
+  - soil_moisture
+  - snow_depth
+  - ffmc
+  - dmc
+  - dc
+  - isi
+  - bui
+  - fwi
+  - elevation
+  - slope
+  - latitude
+  - doy_sin
+  - doy_cos
+  - forecast_lead
+  - vegetation_fraction
+xgboost:
+  n_estimators: 1500
+  max_depth: 8
+  learning_rate: 0.03
+  subsample: 0.80
+  colsample_bytree: 0.80
+  min_child_weight: 12
+  reg_lambda: 3.0
+  early_stopping_rounds: 80
+calibration:
+  method: population_weighted_isotonic
+release_gate:
+  require_positive_brier_skill: true
+  require_pr_auc_over_logistic: true
+  calibration_slope_range: [0.8, 1.2]
+output:
+  run_dir: runs/global-v1

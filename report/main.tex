@@ -1,0 +1,318 @@
+% !TEX root = main.tex
+\documentclass[10pt,letterpaper]{article}
+
+\usepackage[margin=0.76in,headheight=15pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{fancyhdr}
+\usepackage[round,authoryear]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\usepackage{xurl}
+
+\definecolor{Ink}{HTML}{171914}
+\definecolor{Muted}{HTML}{64665F}
+\definecolor{Paper}{HTML}{F3F2ED}
+\definecolor{Panel}{HTML}{FBFAF6}
+\definecolor{Acid}{HTML}{D6E548}
+\definecolor{Olive}{HTML}{66710D}
+\definecolor{LowGreen}{HTML}{2E7D32}
+\definecolor{ModerateGreen}{HTML}{A3B93A}
+\definecolor{Amber}{HTML}{F2C94C}
+\definecolor{Orange}{HTML}{E76F51}
+\definecolor{DarkRed}{HTML}{8B0000}
+
+\hypersetup{colorlinks=true,linkcolor=Ink,citecolor=Olive,urlcolor=Olive,pdfauthor={Global Wildland Fire Risk Explorer contributors},pdftitle={Global Wildland Fire Risk Report}}
+\captionsetup{font=small,labelfont=bf,labelsep=period}
+\setlist{nosep,leftmargin=1.3em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\renewcommand{\arraystretch}{1.22}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\footnotesize\sffamily GLOBAL WILDLAND FIRE RISK EXPLORER}
+\rhead{\footnotesize\sffamily TECHNICAL REPORT 01}
+\cfoot{\footnotesize\sffamily\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\eyebrow}[1]{\textcolor{Muted}{\footnotesize\sffamily\bfseries\MakeUppercase{#1}}}
+\newcommand{\statusbox}[1]{\colorbox{Paper}{\parbox{0.96\linewidth}{\vspace{3pt}\textbf{Audit status.} #1\vspace{3pt}}}}
+\newcommand{\riskchip}[2]{\colorbox{#1}{\strut\hspace{4pt}\textcolor{white}{\sffamily\bfseries #2}\hspace{4pt}}}
+
+\begin{document}
+
+\begin{titlepage}
+  \pagecolor{Ink}\color{white}
+  \vspace*{0.2in}
+  \eyebrow{Global research beta / technical report 01}
+  \vfill
+  {\fontsize{34}{37}\selectfont\sffamily\bfseries Humidity, Fire Weather,\\and Next-Day\\Occurrence Risk\par}
+  \vspace{0.28in}
+  {\Large\rmfamily A validation-gated design for global wildland fire exploration\par}
+  \vfill
+  \begin{tabularx}{\linewidth}{>{\color{Acid}\sffamily\bfseries\footnotesize}l X}
+    MODEL & global-v1-research-fixture.1 \\
+    TARGET & Next local-day qualifying S-NPP VIIRS detection in an H3 resolution-5 cell \\
+    DATA STATUS & Live forecast context plus synthetic engineering fixture \\
+    PROBABILITY & Withheld until archive-backed temporal and spatial validation passes \\
+    BUILD DATE & 15 July 2026 \\
+  \end{tabularx}
+  \vspace{0.35in}
+  {\small\sffamily Educational research software. Not emergency, evacuation, suppression, or agency fire-danger guidance.\par}
+\end{titlepage}
+\nopagecolor\color{Ink}
+\pagenumbering{roman}
+
+\tableofcontents
+\newpage
+\pagenumbering{arabic}
+
+\section{Technical summary}
+
+\textbf{The implementation is complete as a research beta, but literal fire probability is intentionally unavailable.} The repository includes matched Python and TypeScript implementations of the Canadian Fire Weather Index System, a 92-day moisture-code warmup, stable prediction/training/evaluation commands, a GPU XGBoost training path, an ONNX engineering fixture, a seven-day Sites application, a reproducible notebook, and this report. The live path resolves a searched location, identifies its H3 resolution-5 cell, retrieves weather and health context, and computes a separate danger score.
+
+\textbf{Humidity is a defensible predictor, not a universal decision rule.} The Canadian system combines temperature, relative humidity, wind, and prior 24-hour precipitation to update fine-fuel, duff, and drought moisture codes before deriving spread and buildup indices \citep{nrcfwi,wang2015fwi}. Regional studies find lower relative humidity on fire days and useful predictive relationships, while also reporting variation by region, season, and setting \citep{erickson2016,davies2016}. The design therefore includes humidity, minimum humidity, and vapor-pressure deficit alongside weather history, FWI components, soil moisture, snow, vegetation, terrain, latitude, season, and lead day.
+
+\textbf{The central safety feature is a release gate.} A region and lead receive literal probability only if calibrated XGBoost has positive Brier skill against local-seasonal climatology, improves PR-AUC over weighted logistic regression, retains positive skill on the spatial holdout, and passes calibration review. The synthetic fixture cannot satisfy this policy by definition. In the executed fixture notebook, calibrated XGBoost had positive but small Brier skill versus fixture climatology, while its PR-AUC remained below logistic regression; the gate correctly stayed closed.
+
+\textbf{Health context is deliberately separate.} PM2.5 and AQI describe concurrent inhalation conditions without attributing pollution to a fire. UV is treated as an independent hazard. The interface does not claim smoke causes high UV; a biomass-burning case study instead reported reduced surface UV irradiance during a smoke episode \citep{arola2007}.
+
+\statusbox{No credentialed 2013--2025 global archive was downloaded in this build. All model metrics and diagnostic figures in Sections~\ref{sec:fixture}--\ref{sec:validation} use a clearly labeled deterministic synthetic fixture and are software-QA evidence only.}
+
+\section{Literature findings}
+
+\subsection{Humidity enters fire danger through fuel drying and atmospheric demand}
+
+The FWI System is a daily accounting model. At local standard noon, temperature, relative humidity, wind speed, and prior 24-hour rain update three moisture codes. FFMC responds quickly to surface conditions and affects initial spread; DMC and DC retain longer moisture memory; ISI, BUI, and FWI combine those states into relative fire-danger measures \citep{nrcfwi,wang2015fwi}. Because yesterday's moisture state matters, a single humidity observation cannot represent the same fuel condition everywhere.
+
+In the northeastern United States, \citet{erickson2016} found minimum relative humidity lower than climatology on wildfire days and used relative humidity, temperature, and wind in logistic models. In Scotland, \citet{davies2016} found significant regional, seasonal, and urban-rural differences; FFMC and ISI were tolerable occurrence predictors but not universal rules. These findings support humidity-related features and stratified evaluation, not a globally fixed RH threshold.
+
+\subsection{Prediction is not causality}
+
+Humidity deciles, logistic coefficients, SHAP values, and partial-dependence curves answer different predictive questions. They can show association, conditional contribution, or model response under a fitted data distribution. They do not identify what would happen if humidity alone were externally changed. Ignition opportunity, vegetation, terrain, wind, precipitation history, heat, observation timing, clouds, and suppression can confound or mediate apparent relationships. The notebook and interface label these distinctions explicitly.
+
+\section{Scope and metric definitions}
+
+\subsection{Target and modeling unit}
+
+One row represents an H3 resolution-5 cell and forecast lead for a local calendar date. A positive label means at least one nominal- or high-confidence, science-quality S-NPP VIIRS detection in that cell on the following local day. The product repeats the calculation for each of seven leads. It predicts occurrence of a qualifying detection, not rate of spread, perimeter, flame length, severity, burned area, smoke transport, or evacuation need.
+
+\begin{table}[H]
+\centering
+\caption{The interface keeps similarly named outputs semantically separate.}
+\begin{tabularx}{\linewidth}{>{\bfseries}p{0.2\linewidth} X X}
+\toprule
+Output & Meaning & Display rule \\
+\midrule
+Calibrated probability & Literal estimated chance of the target event & Shown only where every release gate passes; otherwise ``unavailable'' \\
+Danger score & Percentile of calibrated risk within a local-seasonal reference & Always labeled as a score, never with a percent sign suggesting probability \\
+Live detections & Recent NASA FIRMS NOAA-20/21 hotspots & Map observations only; excluded from predictors \\
+Health conditions & PM2.5, US AQI, aerosol optical depth, and UV & Separate panel with no fire-source or smoke-causes-UV claim \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Exact danger-score bands}
+
+The production score is the percentile of calibrated probability within the same H3 resolution-3 parent and month. When fewer than 150 historical observations exist, the fallback is H3 resolution 2, then global natural-cover class and month. The live fixture exposes the final fallback as an engineering reference.
+
+\begin{table}[H]
+\centering
+\caption{Danger-score categories use exact half-open boundaries except for the inclusive endpoint at 100.}
+\begin{tabular}{llll}
+\toprule
+Boundary & Label & Color & Non-color cue \\
+\midrule
+$[0,20)$ & Low & \riskchip{LowGreen}{\#2E7D32} & Circle / text \\
+$[20,40)$ & Moderate & \colorbox{ModerateGreen}{\strut\hspace{4pt}\#A3B93A\hspace{4pt}} & Triangle / text \\
+$[40,60)$ & Elevated & \colorbox{Amber}{\strut\hspace{4pt}\#F2C94C\hspace{4pt}} & Diamond / text \\
+$[60,80)$ & High & \riskchip{Orange}{\#E76F51} & Square / text \\
+$[80,100]$ & Extreme & \riskchip{DarkRed}{\#8B0000} & Star / text \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+``80--100'' means the top local-seasonal risk percentile, not an 80--100\% fire probability.
+
+\section{Data provenance and preparation}
+
+\begin{table}[H]
+\centering
+\caption{Production source contract and use.}
+\begin{tabularx}{\linewidth}{>{\bfseries}p{0.17\linewidth} p{0.20\linewidth} X p{0.18\linewidth}}
+\toprule
+Source & Variables & Role & Access / license \\
+\midrule
+NASA FIRMS science archive & S-NPP VIIRS location, date, confidence, sensor & Cell/day labels; standard archive rather than near-real-time for science & Earthdata/FIRMS credentials and source terms \\
+MODIS MCD12Q1 & Annual IGBP land-cover fractions & Natural-vegetation classes 1--11; minimum 30\% support & NASA open data \\
+ERA5 / ERA5-Land & Hourly reanalysis weather and soil state & Temperature, RH, VPD, rain history, wind/gust, soil moisture, snow & Copernicus terms and credentials \\
+CEMS GEFF & Daily FFMC, DMC, DC, ISI, BUI, FWI on a 0.25-degree grid & Archive reference and parity comparison & Copernicus terms and credentials \\
+NASADEM & Elevation and derived slope & Static terrain covariates & NASA open data \\
+Open-Meteo & Geocoding, forecast weather, air quality, AOD, UV & Live research context; not archive labels & CC BY 4.0 \\
+OpenFreeMap / OSM & Vector basemap & Accessible geographic context & Required map attribution \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Primary source documentation: \citep{firms,mcd12q1,geff,openmeteo}.
+
+Low-confidence detections and cells dominated by cropland, built-up land, water, snow/ice, or barren cover are excluded. Duplicate satellite detections are collapsed at the target cell/day grain. Satellite gaps remain missing coverage rather than negative labels. Live hotspot counts are forbidden model features.
+
+\section{FWI implementation and temporal handling}
+
+The repository implements FWI1987 in both languages from the Canadian Forest Service reference-code report \citep{wang2015fwi}. Inputs are temperature in degrees Celsius, relative humidity in percent, wind in km/h, and precipitation in mm. Daily observations are sampled at local standard noon; precipitation is accumulated over the preceding 24 hours. A 92-day sequence initializes persistent moisture codes before the seven forecast days.
+
+Automated tests cover exact cross-language vectors, northern and southern seasonal factors, leap day aggregation, missing optional weather, rain response, invalid months, deterministic warmup, and the exact danger category boundaries. Production preparation additionally needs station/reanalysis timezone audits, snow-season startup and overwintering checks, and matched GEFF samples. A no-data path is preferred to silent imputation when required noon weather is absent.
+
+\section{Humidity relationship in the engineering fixture}\label{sec:fixture}
+
+The synthetic generator assigns higher event likelihood to lower minimum humidity, higher VPD, higher FWI, and stronger wind, with rain and longer lead reducing the simulated log-odds. Consequently, Figure~\ref{fig:deciles} is a deterministic pipeline expectation, not a discovered environmental result.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/humidity_vpd_deciles.png}
+\caption{Simulated event rate by humidity and VPD deciles. Each decile contains approximately 1,200 synthetic rows. The figure validates binning, denominators, labels, and export.}
+\label{fig:deciles}
+\end{figure}
+
+The directional pattern supports a basic reasonableness check: the lowest-humidity decile and highest-VPD decile have the highest simulated rates. It does not support a real threshold, regional comparison, operational category, or causal claim.
+
+\section{Model specification}
+
+\subsection{Benchmarks and production candidate}
+
+\begin{enumerate}
+  \item \textbf{Local-seasonal climatology.} Historical target prevalence in the local reference group and month.
+  \item \textbf{Weighted logistic regression.} Standardized humidity, temperature, wind, rain, and FWI-related inputs; an interpretable hurdle.
+  \item \textbf{GPU XGBoost.} Histogram tree building, early stopping on 2022, native missing values, inverse negative-sampling weights, and deterministic seeds. Isotonic calibration fits only on 2023 with population weights.
+\end{enumerate}
+
+Feature groups include current and historical meteorology, FFMC/DMC/DC/ISI/BUI/FWI, soil moisture and snow, natural-cover fractions, elevation and slope, latitude, cyclical day-of-year, and forecast lead. Label, split, year, detection counts, and live hotspots are blocked from features. The stable run exports XGBoost model bytes, ONNX where conversion succeeds, calibration thresholds, feature schema, model card, metrics, and SHA-256 checksums.
+
+\subsection{Leakage-controlled split}
+
+\begin{center}
+\begin{tabularx}{0.97\linewidth}{>{\bfseries}p{0.20\linewidth} X}
+2013--2021 & Fit model parameters and local climatology. \\
+2022 & Select hyperparameters and early-stopping round. \\
+2023 & Fit isotonic probability calibration only. \\
+2024--2025 & Untouched temporal test. \\
+10\% H3 r3 parents & Withheld from all other splits; stratified by natural-cover context for a separate spatial test. \\
+\end{tabularx}
+\end{center}
+
+\section{Validation and robustness}\label{sec:validation}
+
+\subsection{Fixture benchmark demonstrates the release gate}
+
+Figure~\ref{fig:models} compares temporal-test PR-AUC in the deterministic fixture. The logistic model exceeded calibrated XGBoost in this run. XGBoost's Brier score was modestly better than fixture climatology, but the PR-AUC hurdle failed. Because the data are synthetic, no result could release probability in any case.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.87\linewidth]{figures/fixture_model_comparison.png}
+\caption{Temporal-test PR-AUC for the four engineering-fixture benchmarks. The chart is a software-QA result, not a real model comparison.}
+\label{fig:models}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Executed synthetic temporal-test metrics. Brier skill uses fixture climatology as the reference.}
+\begin{tabular}{lrrr}
+\toprule
+Model & PR-AUC & Brier score & Brier skill \\
+\midrule
+Climatology & 0.0182 & 0.01787 & 0.000 \\
+Weighted logistic & 0.0963 & 0.20174 & -10.292 \\
+Calibrated XGBoost & 0.0534 & 0.01755 & 0.018 \\
+XGBoost without RH/VPD & 0.0525 & 0.01775 & 0.006 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The high logistic Brier error illustrates why discrimination alone is insufficient. Class weighting can improve ranking while badly distorting raw probability. Calibration and Brier skill are required alongside PR-AUC.
+
+\subsection{Interpretability checks remain predictive, not causal}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/partial_dependence_humidity_vpd.png}
+\caption{Fixture partial dependence for minimum humidity and VPD. Stepwise tree-model responses are averaged over the synthetic test distribution.}
+\end{figure}
+
+The fitted fixture model responds in the expected simulated direction, but correlated FWI components mean no single coefficient or SHAP value should be read in isolation. Production review includes humidity/VPD deciles by biome and season, weighted coefficient stability, XGBoost ablation, SHAP distribution, partial-dependence plausibility, reliability curves, forecast-lead degradation, and negative-control leakage tests.
+
+\subsection{Production acceptance criteria}
+
+A probability is eligible only where all of the following hold:
+
+\begin{itemize}
+  \item XGBoost improves PR-AUC over weighted logistic on untouched temporal data;
+  \item Brier skill is positive versus local-seasonal climatology;
+  \item the spatial parent holdout retains positive Brier skill;
+  \item reliability, calibration slope/intercept, and log loss are acceptable for the region and lead;
+  \item results are inspected by continent, natural-cover class, season, and forecast lead;
+  \item feature ranges and reference-percentile coverage support the searched cell;
+  \item Python and ONNX predictions agree within the declared numeric tolerance.
+\end{itemize}
+
+Unsupported region/lead combinations return ``probability unavailable.'' The product never substitutes a raw model score for calibrated chance.
+
+\section{Health-context interpretation}
+
+PM2.5 and AQI are the primary inhalation context because fine particles are the main wildfire-smoke health concern \citep{epa2026}. Nevertheless, Open-Meteo air-quality fields do not identify the source of a pollution episode. The interface therefore reports ambient PM2.5/AQI without claiming that nearby fire caused it.
+
+UV is a separate concurrent hazard. A case study of transported biomass-burning aerosol reported reductions in noon surface UV irradiance relative to typical aerosol conditions \citep{arola2007}. The application does not infer a fixed smoke-to-UV effect and does not claim smoke causes high UV. Aerosol optical depth is displayed as context, not a causal attribution feature.
+
+\section{Limitations and failure modes}
+
+\begin{itemize}
+  \item \textbf{No production weights in this build.} Credentialed global archives are large and were not prepared locally. The shipped ONNX file is a non-release-eligible engineering score fixture.
+  \item \textbf{Satellite labels are imperfect.} Overpass time, obscuration, sensor gaps, confidence filtering, and geolocation affect detection. Missing coverage cannot be treated as a negative.
+  \item \textbf{Gridded covariates differ in scale.} H3 cells, GEFF 0.25-degree grids, ERA5-Land, and terrain/land-cover rasters require auditable aggregation and time alignment.
+  \item \textbf{Ignitions are incompletely observed.} Human and lightning ignition opportunities are not fully captured by weather and land-cover covariates.
+  \item \textbf{Danger score fallback is provisional.} The live beta uses a bundled engineering reference until archive percentiles are built; it is visibly labeled and cannot unlock probability.
+  \item \textbf{Forecast uncertainty grows with lead.} Weather-model uncertainty and changing fuel state should be evaluated separately for every lead.
+  \item \textbf{Not a spread model.} Occurrence probability must not be used as perimeter-growth probability or rate of spread.
+\end{itemize}
+
+\section{Recommended next steps}
+
+\begin{enumerate}
+  \item Prepare a bounded pilot archive for two climatically distinct regions, audit label coverage, and verify FWI parity against matched GEFF samples before scaling globally.
+  \item Run the exact 2013--2025 split and publish a model card with event counts, prevalence, missingness, Brier skill, PR-AUC, calibration, and coverage for every region/lead that may display probability.
+  \item Add automated upstream monitors for stale weather, satellite gaps, geocoder ambiguity, rate limits, and FIRMS sensor freshness.
+  \item Package compact land-cover, terrain, and percentile lookup partitions in Sites R2; version every partition with source timestamps and checksums.
+  \item Perform accessibility and mobile review with keyboard-only navigation, screen-reader labels, non-color risk cues, attribution, and reduced motion.
+  \item Only after the occurrence system is validated, evaluate a separate U.S. spread model using the Next Day Wildfire Spread dataset \citep{huot2022} and physical Rothermel/FARSITE references \citep{rothermel1972}. Do not reuse occurrence probability as spread.
+\end{enumerate}
+
+\section{Further questions}
+
+\begin{itemize}
+  \item How sensitive are probabilities to the 30\% natural-vegetation threshold and annual land-cover transitions?
+  \item Which satellite-gap treatment minimizes false negatives without leaking future coverage information?
+  \item Does one global learner remain calibrated across biomes, or should shared representations feed regional calibration heads?
+  \item How much does 92-day initialization reduce spring startup error, especially across snowmelt and hemisphere-specific seasons?
+  \item Should population weighting reflect exposure, calibration sampling, or product use, and how does that choice affect sparsely populated wildlands?
+  \item What minimum event count and reliability tolerance are appropriate for region/lead probability release?
+\end{itemize}
+
+\section*{Reproducibility statement}
+\addcontentsline{toc}{section}{Reproducibility statement}
+
+The executed notebook is \texttt{notebooks/analysis\_humidity\_fire\_risk.ipynb}. It exports all figures and tables used in this report. Stable commands cover prediction, fixture preparation, training, evaluation, and report compilation. The repository records deterministic seeds, feature schema, calibration tables, artifact checksums, test vectors, source roles, and the probability release status. Precise user searches are not persisted server-side; recent searches and snapshots are browser-local.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

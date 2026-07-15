@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "1.0.0",
+  "target": "next_local_day_viirs_detection",
+  "h3Resolution": 5,
+  "features": [
+    "temperature",
+    "relative_humidity",
+    "minimum_humidity",
+    "wind_speed",
+    "wind_gust",
+    "precipitation_24h",
+    "precipitation_7d",
+    "vpd",
+    "soil_moisture",
+    "snow_depth",
+    "ffmc",
+    "dmc",
+    "dc",
+    "isi",
+    "bui",
+    "fwi",
+    "elevation",
+    "slope",
+    "latitude",
+    "doy_sin",
+    "doy_cos",
+    "forecast_lead",
+    "vegetation_fraction"
+  ],
+  "forbiddenFeatures": ["live_hotspot_count", "detection_count", "next_day_label"]
+}

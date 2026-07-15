@@ -1,0 +1,8 @@
+{
+  "modelVersion": "global-v1-research-fixture.1",
+  "artifactType": "engineering-fixture",
+  "releaseEligible": false,
+  "runtime": "FWI1987 plus global natural-cover/month engineering reference",
+  "literalProbability": null,
+  "warning": "This fixture validates interfaces only and must not be described as a calibrated fire probability model."
+}
